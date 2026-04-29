@@ -1,0 +1,1088 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<meta name="theme-color" content="#6c63ff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>OfflineComm</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="/socket.io/socket.io.js"></script>
+<style>
+:root {
+  --bg: #0d0d14;
+  --bg2: #13131f;
+  --bg3: #1a1a2a;
+  --bg4: #22223a;
+  --surface: #1e1e30;
+  --border: #2a2a45;
+  --primary: #6c63ff;
+  --primary-dim: #6c63ff22;
+  --primary-hover: #7c73ff;
+  --accent: #ff6584;
+  --accent2: #43e97b;
+  --text: #e8e8f0;
+  --text-dim: #8888aa;
+  --text-muted: #55556a;
+  --online: #43e97b;
+  --radius: 12px;
+  --radius-sm: 8px;
+  --shadow: 0 4px 24px rgba(0,0,0,0.4);
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:'Space Grotesk',sans-serif; background:var(--bg); color:var(--text); height:100dvh; overflow:hidden; }
+
+/* ── LAYOUT ── */
+#app { display:flex; height:100dvh; }
+#auth-screen { display:flex; align-items:center; justify-content:center; height:100dvh; background:var(--bg); }
+
+/* ── SIDEBAR ── */
+#sidebar {
+  width:280px; min-width:280px; background:var(--bg2);
+  border-right:1px solid var(--border);
+  display:flex; flex-direction:column; height:100%;
+  transition:transform .3s ease;
+}
+#sidebar-header {
+  padding:16px; border-bottom:1px solid var(--border);
+  display:flex; align-items:center; gap:10px;
+}
+.logo { font-size:18px; font-weight:700; color:var(--primary); letter-spacing:-0.5px; }
+.logo span { color:var(--accent); }
+#sidebar-tabs {
+  display:flex; border-bottom:1px solid var(--border);
+}
+.tab-btn {
+  flex:1; padding:10px 0; background:none; border:none; color:var(--text-dim);
+  font-family:inherit; font-size:12px; font-weight:600; cursor:pointer;
+  border-bottom:2px solid transparent; transition:.2s; letter-spacing:.5px; text-transform:uppercase;
+}
+.tab-btn.active { color:var(--primary); border-bottom-color:var(--primary); }
+#sidebar-content { flex:1; overflow-y:auto; }
+
+/* ── ROOM LIST ── */
+.room-item {
+  padding:12px 16px; cursor:pointer; display:flex; gap:10px; align-items:center;
+  border-bottom:1px solid var(--border)11; transition:.15s;
+}
+.room-item:hover { background:var(--bg3); }
+.room-item.active { background:var(--primary-dim); }
+.room-avatar {
+  width:40px; height:40px; border-radius:50%; background:var(--bg4);
+  display:flex; align-items:center; justify-content:center;
+  font-size:16px; font-weight:600; flex-shrink:0; position:relative;
+  overflow:hidden;
+}
+.room-avatar img { width:100%; height:100%; object-fit:cover; }
+.status-dot {
+  width:10px; height:10px; border-radius:50%; background:var(--text-muted);
+  border:2px solid var(--bg2); position:absolute; bottom:0; right:0;
+}
+.status-dot.online { background:var(--online); }
+.room-info { flex:1; min-width:0; }
+.room-name { font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.room-preview { font-size:12px; color:var(--text-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px; }
+.room-time { font-size:11px; color:var(--text-muted); flex-shrink:0; }
+
+/* ── MAIN CHAT ── */
+#main { flex:1; display:flex; flex-direction:column; height:100%; min-width:0; }
+#chat-header {
+  padding:12px 20px; border-bottom:1px solid var(--border);
+  display:flex; align-items:center; gap:12px; background:var(--bg2);
+  flex-shrink:0;
+}
+#chat-header .room-avatar { width:36px; height:36px; font-size:14px; }
+#chat-header-info { flex:1; }
+#chat-name { font-size:15px; font-weight:600; }
+#chat-status { font-size:12px; color:var(--text-dim); margin-top:1px; }
+.header-actions { display:flex; gap:8px; }
+.icon-btn {
+  width:36px; height:36px; border-radius:var(--radius-sm); border:none;
+  background:var(--bg3); color:var(--text-dim); cursor:pointer; font-size:18px;
+  display:flex; align-items:center; justify-content:center; transition:.15s;
+}
+.icon-btn:hover { background:var(--bg4); color:var(--text); }
+
+/* ── MESSAGES ── */
+#messages-container { flex:1; overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:4px; }
+.msg-group { display:flex; gap:10px; align-items:flex-end; margin-bottom:8px; }
+.msg-group.mine { flex-direction:row-reverse; }
+.msg-avatar { width:28px; height:28px; border-radius:50%; background:var(--bg4); flex-shrink:0; overflow:hidden; font-size:11px; font-weight:700; display:flex; align-items:center; justify-content:center; }
+.msg-avatar img { width:100%; height:100%; object-fit:cover; }
+.msg-content { max-width:72%; display:flex; flex-direction:column; gap:3px; }
+.msg-group.mine .msg-content { align-items:flex-end; }
+.msg-sender { font-size:11px; color:var(--text-dim); font-weight:600; margin-bottom:2px; padding:0 6px; }
+.msg-bubble {
+  padding:10px 14px; border-radius:18px; border-bottom-left-radius:4px;
+  background:var(--surface); font-size:14px; line-height:1.5;
+  word-break:break-word; position:relative;
+}
+.msg-group.mine .msg-bubble {
+  background:var(--primary); border-bottom-right-radius:4px; border-bottom-left-radius:18px;
+}
+.msg-bubble.deleted { color:var(--text-muted); font-style:italic; }
+.msg-time { font-size:10px; color:var(--text-muted); padding:0 6px; font-family:'JetBrains Mono',monospace; }
+.msg-file {
+  display:flex; align-items:center; gap:10px; padding:10px 14px;
+  background:var(--bg3); border-radius:var(--radius-sm); border:1px solid var(--border);
+  cursor:pointer; text-decoration:none; color:inherit;
+}
+.msg-file-icon { font-size:24px; }
+.msg-file-info { flex:1; min-width:0; }
+.msg-file-name { font-size:13px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.msg-file-size { font-size:11px; color:var(--text-dim); margin-top:2px; }
+.msg-img { max-width:280px; max-height:200px; border-radius:var(--radius-sm); cursor:pointer; object-fit:cover; }
+
+.typing-indicator { display:flex; align-items:center; gap:8px; padding:4px 16px; font-size:12px; color:var(--text-dim); min-height:28px; }
+.typing-dots { display:flex; gap:3px; }
+.typing-dot { width:6px; height:6px; border-radius:50%; background:var(--text-muted); animation:typingDot 1.2s infinite; }
+.typing-dot:nth-child(2) { animation-delay:.2s; }
+.typing-dot:nth-child(3) { animation-delay:.4s; }
+@keyframes typingDot { 0%,80%,100%{opacity:.2} 40%{opacity:1} }
+
+/* ── INPUT ── */
+#message-input-area {
+  padding:12px 16px; border-top:1px solid var(--border);
+  background:var(--bg2); flex-shrink:0;
+}
+#reply-preview {
+  display:none; padding:8px 12px; margin-bottom:8px;
+  background:var(--bg3); border-left:3px solid var(--primary);
+  border-radius:var(--radius-sm); font-size:12px; color:var(--text-dim);
+  justify-content:space-between; align-items:center;
+}
+#input-row { display:flex; gap:8px; align-items:flex-end; }
+#msg-input {
+  flex:1; background:var(--bg3); border:1px solid var(--border); color:var(--text);
+  padding:12px 16px; border-radius:24px; font-family:inherit; font-size:14px;
+  resize:none; max-height:120px; outline:none; transition:.2s;
+  line-height:1.4;
+}
+#msg-input:focus { border-color:var(--primary); }
+#msg-input::placeholder { color:var(--text-muted); }
+.send-btn {
+  width:44px; height:44px; border-radius:50%; background:var(--primary); border:none;
+  color:white; cursor:pointer; font-size:18px; display:flex; align-items:center; justify-content:center;
+  transition:.15s; flex-shrink:0;
+}
+.send-btn:hover { background:var(--primary-hover); transform:scale(1.05); }
+.attach-btn {
+  width:44px; height:44px; border-radius:50%; background:var(--bg3); border:1px solid var(--border);
+  color:var(--text-dim); cursor:pointer; font-size:20px; display:flex; align-items:center; justify-content:center;
+  transition:.15s; flex-shrink:0;
+}
+.attach-btn:hover { background:var(--bg4); color:var(--text); }
+
+/* ── FEED TAB ── */
+#feed-container { padding:16px; display:flex; flex-direction:column; gap:16px; overflow-y:auto; flex:1; }
+.post-card { background:var(--surface); border-radius:var(--radius); padding:16px; border:1px solid var(--border); }
+.post-header { display:flex; gap:10px; align-items:center; margin-bottom:12px; }
+.post-author { flex:1; }
+.post-author-name { font-size:14px; font-weight:600; }
+.post-time { font-size:11px; color:var(--text-dim); margin-top:2px; }
+.pinned-badge { background:var(--accent); color:white; font-size:10px; font-weight:700; padding:2px 8px; border-radius:20px; }
+.post-content { font-size:14px; line-height:1.6; margin-bottom:12px; }
+.post-media { width:100%; border-radius:var(--radius-sm); max-height:300px; object-fit:cover; margin-bottom:12px; }
+.post-actions { display:flex; gap:12px; padding-top:10px; border-top:1px solid var(--border); }
+.post-action-btn {
+  display:flex; align-items:center; gap:5px; background:none; border:none;
+  color:var(--text-dim); font-family:inherit; font-size:13px; cursor:pointer; padding:4px 8px;
+  border-radius:var(--radius-sm); transition:.15s;
+}
+.post-action-btn:hover { background:var(--bg3); color:var(--text); }
+.post-action-btn.liked { color:var(--accent); }
+
+/* ── NEW POST ── */
+#new-post-area {
+  padding:16px; border-bottom:1px solid var(--border);
+  background:var(--bg2); flex-shrink:0;
+}
+#post-input {
+  width:100%; background:var(--bg3); border:1px solid var(--border);
+  color:var(--text); padding:12px 16px; border-radius:var(--radius);
+  font-family:inherit; font-size:14px; resize:none; outline:none; transition:.2s;
+  min-height:80px;
+}
+#post-input:focus { border-color:var(--primary); }
+#post-actions-row { display:flex; justify-content:flex-end; margin-top:10px; gap:8px; }
+
+/* ── AUTH ── */
+.auth-card {
+  width:100%; max-width:380px; padding:40px;
+  background:var(--bg2); border-radius:20px; border:1px solid var(--border);
+}
+.auth-logo { text-align:center; margin-bottom:32px; }
+.auth-logo h1 { font-size:28px; font-weight:700; color:var(--primary); }
+.auth-logo p { color:var(--text-dim); font-size:13px; margin-top:4px; }
+.auth-tab-btns { display:flex; background:var(--bg3); border-radius:var(--radius-sm); padding:3px; margin-bottom:24px; }
+.auth-tab {
+  flex:1; padding:8px; background:none; border:none; color:var(--text-dim);
+  font-family:inherit; font-size:13px; font-weight:600; cursor:pointer; border-radius:6px; transition:.2s;
+}
+.auth-tab.active { background:var(--primary); color:white; }
+.form-group { margin-bottom:16px; }
+.form-label { display:block; font-size:12px; font-weight:600; color:var(--text-dim); margin-bottom:6px; text-transform:uppercase; letter-spacing:.5px; }
+.form-input {
+  width:100%; background:var(--bg3); border:1px solid var(--border); color:var(--text);
+  padding:12px 16px; border-radius:var(--radius-sm); font-family:inherit; font-size:14px; outline:none; transition:.2s;
+}
+.form-input:focus { border-color:var(--primary); }
+.btn-primary {
+  width:100%; padding:14px; background:var(--primary); color:white; border:none;
+  border-radius:var(--radius-sm); font-family:inherit; font-size:15px; font-weight:600;
+  cursor:pointer; transition:.2s; margin-top:8px;
+}
+.btn-primary:hover { background:var(--primary-hover); }
+.btn-secondary {
+  padding:10px 20px; background:var(--bg3); color:var(--text); border:1px solid var(--border);
+  border-radius:var(--radius-sm); font-family:inherit; font-size:13px; font-weight:600; cursor:pointer; transition:.2s;
+}
+.btn-secondary:hover { background:var(--bg4); }
+.auth-error { color:var(--accent); font-size:13px; margin-top:12px; text-align:center; display:none; }
+
+/* ── WELCOME ── */
+#welcome-screen { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; color:var(--text-dim); gap:12px; }
+#welcome-screen h2 { font-size:20px; color:var(--text); }
+#welcome-screen p { font-size:14px; text-align:center; }
+
+/* ── NOTIFICATION TOAST ── */
+#toast-container { position:fixed; top:16px; right:16px; z-index:9999; display:flex; flex-direction:column; gap:8px; }
+.toast {
+  background:var(--surface); border:1px solid var(--border); border-radius:var(--radius);
+  padding:12px 16px; min-width:280px; max-width:360px; box-shadow:var(--shadow);
+  animation:slideIn .3s ease; display:flex; gap:10px;
+}
+.toast-icon { font-size:20px; flex-shrink:0; }
+.toast-body { flex:1; }
+.toast-title { font-size:13px; font-weight:600; }
+.toast-msg { font-size:12px; color:var(--text-dim); margin-top:2px; }
+@keyframes slideIn { from{transform:translateX(100%);opacity:0} to{transform:translateX(0);opacity:1} }
+
+/* ── MODAL ── */
+.modal-overlay {
+  position:fixed; inset:0; background:#00000088; z-index:1000;
+  display:flex; align-items:center; justify-content:center; padding:16px;
+}
+.modal {
+  background:var(--bg2); border:1px solid var(--border); border-radius:var(--radius);
+  padding:24px; width:100%; max-width:480px; box-shadow:var(--shadow);
+}
+.modal h3 { font-size:16px; font-weight:700; margin-bottom:20px; }
+.user-list { display:flex; flex-direction:column; gap:4px; max-height:300px; overflow-y:auto; }
+.user-item {
+  display:flex; align-items:center; gap:10px; padding:10px;
+  border-radius:var(--radius-sm); cursor:pointer; transition:.15s;
+}
+.user-item:hover { background:var(--bg3); }
+.user-item.selected { background:var(--primary-dim); }
+.user-item-avatar { width:36px; height:36px; border-radius:50%; background:var(--bg4); display:flex; align-items:center; justify-content:center; font-size:14px; font-weight:700; overflow:hidden; }
+.user-item-avatar img { width:100%; height:100%; object-fit:cover; }
+.user-item-name { flex:1; font-size:14px; font-weight:500; }
+
+/* ── ANNOUNCEMENT BAR ── */
+#announcement-bar {
+  display:none; background:linear-gradient(135deg,var(--primary),var(--accent));
+  padding:10px 20px; font-size:13px; font-weight:600;
+  text-align:center; animation:slideDown .3s ease;
+}
+@keyframes slideDown { from{transform:translateY(-100%)} to{transform:translateY(0)} }
+
+/* ── SCROLLBAR ── */
+::-webkit-scrollbar { width:4px; }
+::-webkit-scrollbar-track { background:transparent; }
+::-webkit-scrollbar-thumb { background:var(--border); border-radius:4px; }
+
+/* ── MOBILE ── */
+@media (max-width:768px) {
+  #sidebar { position:fixed; z-index:100; height:100%; transform:translateX(-100%); }
+  #sidebar.open { transform:translateX(0); }
+  #overlay { display:none; position:fixed; inset:0; background:#00000066; z-index:99; }
+  #overlay.active { display:block; }
+  .hamburger { display:flex !important; }
+}
+.hamburger { display:none; }
+</style>
+</head>
+<body>
+
+<div id="auth-screen">
+  <div class="auth-card">
+    <div class="auth-logo">
+      <h1>Offline<span style="color:var(--accent)">Comm</span></h1>
+      <p>Sistem Komunikasi Internal LAN</p>
+    </div>
+    <div class="auth-tab-btns">
+      <button class="auth-tab active" onclick="switchAuthTab('login')">Masuk</button>
+      <button class="auth-tab" onclick="switchAuthTab('register')">Daftar</button>
+    </div>
+    <div id="login-form">
+      <div class="form-group">
+        <label class="form-label">Username</label>
+        <input class="form-input" id="login-user" type="text" placeholder="username" autocomplete="username">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Password</label>
+        <input class="form-input" id="login-pass" type="password" placeholder="••••••••" autocomplete="current-password">
+      </div>
+      <button class="btn-primary" onclick="doLogin()">Masuk</button>
+    </div>
+    <div id="register-form" style="display:none">
+      <div class="form-group">
+        <label class="form-label">Username</label>
+        <input class="form-input" id="reg-user" type="text" placeholder="username_kamu">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Nama Lengkap</label>
+        <input class="form-input" id="reg-name" type="text" placeholder="Nama Lengkap">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Password</label>
+        <input class="form-input" id="reg-pass" type="password" placeholder="min. 6 karakter">
+      </div>
+      <button class="btn-primary" onclick="doRegister()">Daftar</button>
+    </div>
+    <p class="auth-error" id="auth-error"></p>
+  </div>
+</div>
+
+<div id="app" style="display:none">
+  <div id="overlay" onclick="closeSidebar()"></div>
+  <div id="sidebar">
+    <div id="sidebar-header">
+      <button class="hamburger icon-btn" onclick="closeSidebar()" style="display:flex">✕</button>
+      <span class="logo">Offline<span>Comm</span></span>
+      <button class="icon-btn" onclick="showNewChatModal()" title="Pesan baru">✏️</button>
+      <button class="icon-btn" id="notif-btn" onclick="showNotifications()" title="Notifikasi">🔔</button>
+    </div>
+    <div id="sidebar-tabs">
+      <button class="tab-btn active" onclick="switchTab('chat')">Chat</button>
+      <button class="tab-btn" onclick="switchTab('feed')">Feed</button>
+      <button class="tab-btn" onclick="switchTab('users')">Anggota</button>
+    </div>
+    <div id="sidebar-content">
+      <div id="rooms-list"></div>
+    </div>
+    <div style="padding:12px;border-top:1px solid var(--border);display:flex;align-items:center;gap:8px">
+      <div class="room-avatar" id="my-avatar" style="cursor:pointer" onclick="showProfile()">👤</div>
+      <div style="flex:1">
+        <div id="my-name" style="font-size:13px;font-weight:600"></div>
+        <div style="font-size:11px;color:var(--online)">● Online</div>
+      </div>
+      <button class="icon-btn" onclick="doLogout()" title="Keluar">🚪</button>
+    </div>
+  </div>
+
+  <div id="main">
+    <div id="announcement-bar"></div>
+
+    <!-- CHAT VIEW -->
+    <div id="chat-view" style="display:flex;flex-direction:column;height:100%">
+      <div id="chat-header" style="display:none">
+        <button class="hamburger icon-btn" onclick="openSidebar()">☰</button>
+        <div class="room-avatar" id="active-room-avatar">💬</div>
+        <div id="chat-header-info">
+          <div id="chat-name">—</div>
+          <div id="chat-status" style="font-size:12px;color:var(--text-dim)"></div>
+        </div>
+        <div class="header-actions">
+          <button class="icon-btn" onclick="startVideoCall()" title="Video call">📹</button>
+          <button class="icon-btn" onclick="startVoiceCall()" title="Voice call">📞</button>
+        </div>
+      </div>
+      <div id="welcome-screen">
+        <button class="icon-btn" onclick="openSidebar()" style="display:none" class="hamburger">☰</button>
+        <div style="font-size:48px">💬</div>
+        <h2>Selamat datang di OfflineComm</h2>
+        <p>Pilih percakapan atau mulai chat baru</p>
+        <button class="btn-secondary" onclick="showNewChatModal()" style="margin-top:8px">+ Mulai Chat</button>
+      </div>
+      <div id="messages-container" style="display:none"></div>
+      <div id="typing-indicator" class="typing-indicator"></div>
+      <div id="message-input-area" style="display:none">
+        <div id="reply-preview"></div>
+        <div id="input-row">
+          <button class="attach-btn" onclick="document.getElementById('file-input').click()">📎</button>
+          <input type="file" id="file-input" style="display:none" onchange="handleFileUpload(this)">
+          <textarea id="msg-input" placeholder="Ketik pesan..." rows="1"
+            oninput="autoResize(this);handleTyping()"
+            onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendMessage()}"></textarea>
+          <button class="send-btn" onclick="sendMessage()">➤</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- FEED VIEW -->
+    <div id="feed-view" style="display:none;flex-direction:column;height:100%">
+      <div id="new-post-area">
+        <textarea id="post-input" placeholder="Bagikan sesuatu ke tim..."></textarea>
+        <div id="post-actions-row">
+          <button class="btn-secondary" onclick="document.getElementById('post-file-input').click()">📷 Foto/Video</button>
+          <input type="file" id="post-file-input" accept="image/*,video/*" style="display:none" onchange="handlePostMedia(this)">
+          <button class="btn-primary" onclick="createPost()" style="width:auto;padding:10px 24px">Posting</button>
+        </div>
+        <div id="post-media-preview" style="margin-top:8px"></div>
+      </div>
+      <div id="feed-container"></div>
+    </div>
+
+    <!-- USERS VIEW -->
+    <div id="users-view" style="display:none;overflow-y:auto">
+      <div style="padding:16px;border-bottom:1px solid var(--border)">
+        <input class="form-input" id="user-search" placeholder="🔍 Cari anggota..." oninput="filterUsers(this.value)">
+      </div>
+      <div id="users-list" class="user-list" style="padding:8px"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="toast-container"></div>
+
+<!-- New Chat Modal -->
+<div id="new-chat-modal" class="modal-overlay" style="display:none">
+  <div class="modal">
+    <h3>💬 Mulai Percakapan</h3>
+    <div style="display:flex;gap:8px;margin-bottom:16px">
+      <button class="btn-secondary" id="dm-tab" onclick="switchChatModal('dm')" style="flex:1">Direct Message</button>
+      <button class="btn-secondary" id="group-tab" onclick="switchChatModal('group')" style="flex:1">Grup</button>
+    </div>
+    <div id="group-name-area" style="display:none;margin-bottom:12px">
+      <input class="form-input" id="group-name-input" placeholder="Nama grup...">
+    </div>
+    <div class="user-list" id="modal-users-list" style="max-height:300px;overflow-y:auto"></div>
+    <div style="display:flex;gap:8px;margin-top:16px;justify-content:flex-end">
+      <button class="btn-secondary" onclick="closeModal('new-chat-modal')">Batal</button>
+      <button class="btn-primary" onclick="startChat()" style="width:auto;padding:10px 24px">Mulai</button>
+    </div>
+  </div>
+</div>
+
+<!-- Notification Modal -->
+<div id="notif-modal" class="modal-overlay" style="display:none">
+  <div class="modal">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+      <h3>🔔 Notifikasi</h3>
+      <button class="btn-secondary" onclick="markAllRead()">Tandai dibaca</button>
+    </div>
+    <div id="notif-list" style="max-height:400px;overflow-y:auto;display:flex;flex-direction:column;gap:8px"></div>
+    <div style="margin-top:16px;text-align:right">
+      <button class="btn-secondary" onclick="closeModal('notif-modal')">Tutup</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = '';
+let token = localStorage.getItem('oc_token');
+let currentUser = JSON.parse(localStorage.getItem('oc_user') || 'null');
+let socket = null;
+let currentRoom = null;
+let allUsers = [];
+let allRooms = [];
+let typingTimeout = null;
+let replyTo = null;
+let chatModalMode = 'dm';
+let selectedUsers = new Set();
+let postMediaData = null;
+let currentTab = 'chat';
+
+// ── AUTH ──
+function switchAuthTab(tab) {
+  document.getElementById('login-form').style.display = tab==='login'?'block':'none';
+  document.getElementById('register-form').style.display = tab==='register'?'block':'none';
+  document.querySelectorAll('.auth-tab').forEach((b,i)=>b.classList.toggle('active',(i===0&&tab==='login')||(i===1&&tab==='register')));
+  document.getElementById('auth-error').style.display='none';
+}
+
+async function doLogin() {
+  const username = document.getElementById('login-user').value.trim();
+  const password = document.getElementById('login-pass').value;
+  if (!username||!password) return showAuthError('Isi semua field');
+  try {
+    const r = await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password})});
+    const d = await r.json();
+    if (!r.ok) return showAuthError(d.error);
+    saveAuth(d);
+  } catch(e) { showAuthError('Gagal terhubung ke server'); }
+}
+
+async function doRegister() {
+  const username = document.getElementById('reg-user').value.trim();
+  const display_name = document.getElementById('reg-name').value.trim();
+  const password = document.getElementById('reg-pass').value;
+  if (!username||!password) return showAuthError('Isi semua field');
+  try {
+    const r = await fetch('/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,display_name,password})});
+    const d = await r.json();
+    if (!r.ok) return showAuthError(d.error);
+    saveAuth(d);
+  } catch(e) { showAuthError('Gagal terhubung ke server'); }
+}
+
+function saveAuth(d) {
+  token = d.token; currentUser = d.user;
+  localStorage.setItem('oc_token', token);
+  localStorage.setItem('oc_user', JSON.stringify(d.user));
+  initApp();
+}
+
+function showAuthError(msg) {
+  const el = document.getElementById('auth-error');
+  el.textContent = msg; el.style.display='block';
+}
+
+function doLogout() {
+  localStorage.removeItem('oc_token'); localStorage.removeItem('oc_user');
+  socket?.disconnect(); location.reload();
+}
+
+// ── INIT ──
+function initApp() {
+  document.getElementById('auth-screen').style.display='none';
+  document.getElementById('app').style.display='flex';
+  document.getElementById('my-name').textContent = currentUser.display_name || currentUser.username;
+  if (currentUser.avatar) {
+    document.getElementById('my-avatar').innerHTML = `<img src="${currentUser.avatar}" onerror="this.parentNode.textContent='👤'">`;
+  }
+  connectSocket();
+  loadRooms();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+}
+
+// ── SOCKET ──
+function connectSocket() {
+  socket = io({ auth: { token } });
+  socket.on('connect', () => console.log('Socket connected'));
+  socket.on('connect_error', (e) => console.error('Socket error:', e.message));
+
+  socket.on('message:new', ({ room_id, message }) => {
+    if (currentRoom?.id == room_id) appendMessage(message);
+    updateRoomPreview(room_id, message);
+    if (currentRoom?.id != room_id) showToast('💬', message.display_name, message.content?.substring(0,60) || 'Mengirim file');
+  });
+
+  socket.on('message:deleted', ({ message_id }) => {
+    const el = document.querySelector(`[data-msg-id="${message_id}"] .msg-bubble`);
+    if (el) { el.textContent = 'Pesan dihapus'; el.classList.add('deleted'); }
+  });
+
+  socket.on('typing:start', ({ room_id, name }) => {
+    if (currentRoom?.id == room_id) {
+      document.getElementById('typing-indicator').innerHTML =
+        `<div class="typing-dots"><div class="typing-dot"></div><div class="typing-dot"></div><div class="typing-dot"></div></div> ${name} sedang mengetik...`;
+    }
+  });
+
+  socket.on('typing:stop', ({ room_id }) => {
+    if (currentRoom?.id == room_id) document.getElementById('typing-indicator').innerHTML = '';
+  });
+
+  socket.on('user:status', ({ userId, status }) => {
+    allUsers = allUsers.map(u => u.id==userId ? {...u, status} : u);
+    if (currentRoom?.type==='direct' && currentRoom?.other_user_id==userId) {
+      document.getElementById('chat-status').textContent = status==='online' ? '🟢 Online' : 'Offline';
+    }
+    const dot = document.querySelector(`.room-item[data-other="${userId}"] .status-dot`);
+    if (dot) { dot.classList.toggle('online', status==='online'); }
+  });
+
+  socket.on('notification:new', ({ title, body }) => {
+    showToast('🔔', title, body);
+    updateNotifBadge();
+  });
+
+  socket.on('announcement:new', ({ content, sender }) => {
+    const bar = document.getElementById('announcement-bar');
+    bar.textContent = `📢 ${sender}: ${content}`;
+    bar.style.display='block';
+    setTimeout(() => bar.style.display='none', 8000);
+  });
+}
+
+// ── ROOMS ──
+async function loadRooms() {
+  try {
+    const r = await apiFetch('/api/rooms');
+    allRooms = r;
+    renderRooms(r);
+  } catch(e) { console.error(e); }
+  loadUsers();
+}
+
+function renderRooms(rooms) {
+  const el = document.getElementById('rooms-list');
+  if (!rooms.length) { el.innerHTML = '<div style="padding:20px;text-align:center;color:var(--text-muted);font-size:13px">Belum ada percakapan</div>'; return; }
+  el.innerHTML = rooms.map(room => {
+    const isGroup = room.type === 'group';
+    const name = isGroup ? room.name : (room.other_user_name || 'Unknown');
+    const avatar = isGroup ? (room.avatar || '👥') : (room.other_user_avatar || null);
+    const isOnline = room.other_user_status === 'online';
+    const avatarHtml = avatar && avatar.startsWith('/') 
+      ? `<img src="${avatar}" onerror="this.parentNode.textContent='${isGroup?'👥':'👤'}'">`
+      : (avatar || (isGroup?'👥':'👤'));
+    const timeStr = room.last_message_at ? formatTime(room.last_message_at) : '';
+    return `<div class="room-item" data-room='${JSON.stringify(room).replace(/'/g,"&#39;")}' data-other="${room.other_user_id||''}" onclick="openRoom(this)">
+      <div class="room-avatar">${avatarHtml}${!isGroup?`<div class="status-dot ${isOnline?'online':''}"></div>`:''}</div>
+      <div class="room-info">
+        <div class="room-name">${name}</div>
+        <div class="room-preview">${room.last_message||'Belum ada pesan'}</div>
+      </div>
+      <div class="room-time">${timeStr}</div>
+    </div>`;
+  }).join('');
+}
+
+function openRoom(el) {
+  const room = JSON.parse(el.getAttribute('data-room').replace(/&#39;/g,"'"));
+  currentRoom = room;
+  document.querySelectorAll('.room-item').forEach(r=>r.classList.remove('active'));
+  el.classList.add('active');
+  closeSidebar();
+  
+  const isGroup = room.type==='group';
+  const name = isGroup ? room.name : (room.other_user_name || 'Unknown');
+  const avatar = isGroup ? '👥' : (room.other_user_avatar ? `<img src="${room.other_user_avatar}">` : '👤');
+  const status = !isGroup ? (room.other_user_status==='online'?'🟢 Online':'Offline') : `${room.member_count} anggota`;
+
+  document.getElementById('chat-name').textContent = name;
+  document.getElementById('chat-status').textContent = status;
+  document.getElementById('active-room-avatar').innerHTML = avatar;
+  document.getElementById('chat-header').style.display='flex';
+  document.getElementById('welcome-screen').style.display='none';
+  document.getElementById('messages-container').style.display='flex';
+  document.getElementById('message-input-area').style.display='block';
+  document.getElementById('messages-container').innerHTML = '<div style="text-align:center;color:var(--text-muted);font-size:12px;padding:20px">Memuat pesan...</div>';
+  
+  loadMessages(room.id);
+}
+
+async function loadMessages(roomId) {
+  try {
+    const messages = await apiFetch(`/api/rooms/${roomId}/messages?limit=50`);
+    const container = document.getElementById('messages-container');
+    container.innerHTML = '';
+    messages.forEach(m => appendMessage(m, false));
+    container.scrollTop = container.scrollHeight;
+  } catch(e) { console.error(e); }
+}
+
+function appendMessage(msg, scroll=true) {
+  const container = document.getElementById('messages-container');
+  const isMine = msg.sender_id === currentUser.id;
+  const el = document.createElement('div');
+  el.className = `msg-group ${isMine?'mine':''}`;
+  el.dataset.msgId = msg.id;
+
+  let content = '';
+  if (msg.deleted) {
+    content = '<div class="msg-bubble deleted">Pesan dihapus</div>';
+  } else if (msg.type==='image') {
+    content = `<img class="msg-img" src="${msg.file_path}" onclick="window.open(this.src)" loading="lazy">`;
+  } else if (msg.type==='file' || msg.type==='video') {
+    content = `<a class="msg-file" href="${msg.file_path}" download="${msg.file_name}" target="_blank">
+      <span class="msg-file-icon">${msg.type==='video'?'🎬':'📄'}</span>
+      <div class="msg-file-info">
+        <div class="msg-file-name">${msg.file_name||'File'}</div>
+        <div class="msg-file-size">${formatBytes(msg.file_size)}</div>
+      </div>⬇️</a>`;
+  } else {
+    content = `<div class="msg-bubble">${escHtml(msg.content||'')}</div>`;
+  }
+
+  const avatarHtml = msg.avatar ? `<img src="${msg.avatar}" onerror="this.textContent='👤'">` : '👤';
+  el.innerHTML = `
+    ${!isMine?`<div class="msg-avatar">${avatarHtml}</div>`:''}
+    <div class="msg-content">
+      ${!isMine?`<div class="msg-sender">${msg.display_name}</div>`:''}
+      ${content}
+      <div class="msg-time">${formatTime(msg.created_at)}</div>
+    </div>
+    ${isMine?`<div class="msg-avatar">${avatarHtml}</div>`:''}
+  `;
+  container.appendChild(el);
+  if (scroll) container.scrollTop = container.scrollHeight;
+}
+
+// ── SEND ──
+function sendMessage() {
+  const input = document.getElementById('msg-input');
+  const content = input.value.trim();
+  if (!content || !currentRoom) return;
+  input.value = ''; input.style.height='auto';
+
+  socket.emit('message:send', {
+    room_id: currentRoom.id, content, type:'text',
+    reply_to: replyTo?.id || null
+  }, (res) => {
+    if (res?.error) showToast('❌','Error', res.error);
+  });
+  clearReply();
+}
+
+function handleTyping() {
+  if (!currentRoom) return;
+  socket.emit('typing:start', { room_id: currentRoom.id });
+  clearTimeout(typingTimeout);
+  typingTimeout = setTimeout(() => socket.emit('typing:stop', { room_id: currentRoom.id }), 2000);
+}
+
+async function handleFileUpload(input) {
+  if (!input.files[0] || !currentRoom) return;
+  const file = input.files[0];
+  const formData = new FormData();
+  formData.append('file', file);
+  try {
+    showToast('📤','Upload','Mengunggah file...');
+    const r = await fetch('/api/files/upload', { method:'POST', headers:{'Authorization':`Bearer ${token}`}, body:formData });
+    const d = await r.json();
+    if (!r.ok) return showToast('❌','Error', d.error);
+    socket.emit('message:send', {
+      room_id: currentRoom.id, type: d.type,
+      file_path: d.path, file_name: d.name, file_size: d.size,
+      content: d.name
+    });
+  } catch(e) { showToast('❌','Error','Upload gagal'); }
+  input.value = '';
+}
+
+// ── FEED ──
+async function loadFeed() {
+  try {
+    const posts = await apiFetch('/api/feed');
+    const container = document.getElementById('feed-container');
+    container.innerHTML = '';
+    if (!posts.length) { container.innerHTML = '<div style="text-align:center;padding:40px;color:var(--text-muted)">Belum ada postingan</div>'; return; }
+    posts.forEach(p => container.appendChild(createPostEl(p)));
+  } catch(e) { console.error(e); }
+}
+
+function createPostEl(post) {
+  const el = document.createElement('div');
+  el.className = 'post-card';
+  el.dataset.postId = post.id;
+  const avatarHtml = post.avatar ? `<img src="${post.avatar}" onerror="this.parentNode.textContent='👤'" style="width:100%;height:100%;object-fit:cover;border-radius:50%">` : '👤';
+  el.innerHTML = `
+    <div class="post-header">
+      <div class="room-avatar" style="width:36px;height:36px">${avatarHtml}</div>
+      <div class="post-author">
+        <div class="post-author-name">${post.display_name}</div>
+        <div class="post-time">${formatTime(post.created_at)}</div>
+      </div>
+      ${post.pinned?'<span class="pinned-badge">📌 PIN</span>':''}
+    </div>
+    <div class="post-content">${escHtml(post.content)}</div>
+    ${post.media_path&&post.media_type==='image'?`<img class="post-media" src="${post.media_path}" loading="lazy">`:''}
+    ${post.media_path&&post.media_type==='video'?`<video class="post-media" controls src="${post.media_path}"></video>`:''}
+    <div class="post-actions">
+      <button class="post-action-btn ${post.my_reaction?'liked':''}" onclick="reactPost(${post.id},this)">
+        ${post.my_reaction||'👍'} <span>${post.reaction_count||0}</span>
+      </button>
+      <button class="post-action-btn" onclick="toggleComments(${post.id},this)">💬 ${post.comment_count||0} Komentar</button>
+      ${currentUser.role==='admin'?`<button class="post-action-btn" onclick="pinPost(${post.id})">📌 ${post.pinned?'Unpin':'Pin'}</button>`:''}
+      ${post.author_id===currentUser.id||currentUser.role==='admin'?`<button class="post-action-btn" onclick="deletePost(${post.id},this)" style="margin-left:auto;color:var(--accent)">🗑</button>`:''}
+    </div>
+    <div class="comments-section" id="comments-${post.id}" style="display:none;margin-top:12px;padding-top:12px;border-top:1px solid var(--border)"></div>
+  `;
+  return el;
+}
+
+async function createPost() {
+  const content = document.getElementById('post-input').value.trim();
+  if (!content) return;
+  const body = { content };
+  if (postMediaData) { body.media_path = postMediaData.path; body.media_type = postMediaData.type; }
+  try {
+    const post = await apiFetch('/api/feed', 'POST', body);
+    document.getElementById('post-input').value = '';
+    document.getElementById('post-media-preview').innerHTML = '';
+    postMediaData = null;
+    document.getElementById('feed-container').prepend(createPostEl(post));
+  } catch(e) { showToast('❌','Error','Gagal posting'); }
+}
+
+async function reactPost(postId, btn) {
+  try {
+    const d = await apiFetch(`/api/feed/${postId}/react`, 'POST', {});
+    btn.querySelector('span').textContent = d.count;
+    btn.classList.toggle('liked');
+  } catch(e) {}
+}
+
+async function toggleComments(postId, btn) {
+  const section = document.getElementById(`comments-${postId}`);
+  if (section.style.display === 'none') {
+    section.style.display='block';
+    const comments = await apiFetch(`/api/feed/${postId}/comments`);
+    section.innerHTML = comments.map(c=>`<div style="display:flex;gap:8px;margin-bottom:8px">
+      <div class="msg-avatar" style="width:28px;height:28px;font-size:11px">${c.avatar?`<img src="${c.avatar}" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`:c.display_name?.[0]||'?'}</div>
+      <div><strong style="font-size:12px">${c.display_name}</strong> <span style="font-size:12px;color:var(--text-dim)">${escHtml(c.content)}</span></div>
+    </div>`).join('') + `<div style="display:flex;gap:8px;margin-top:8px">
+      <input class="form-input" id="comment-input-${postId}" placeholder="Tulis komentar..." style="font-size:13px;padding:8px 12px">
+      <button class="btn-secondary" onclick="addComment(${postId})">Kirim</button>
+    </div>`;
+  } else { section.style.display='none'; }
+}
+
+async function addComment(postId) {
+  const input = document.getElementById(`comment-input-${postId}`);
+  const content = input.value.trim();
+  if (!content) return;
+  await apiFetch(`/api/feed/${postId}/comments`, 'POST', { content });
+  input.value='';
+  const btn = document.querySelector(`#comments-${postId}`).previousElementSibling.querySelector('button');
+  toggleComments(postId, btn); setTimeout(()=>toggleComments(postId, btn), 50);
+}
+
+async function deletePost(postId, btn) {
+  if (!confirm('Hapus postingan ini?')) return;
+  await apiFetch(`/api/feed/${postId}`, 'DELETE');
+  btn.closest('.post-card').remove();
+}
+
+async function pinPost(postId) {
+  await apiFetch(`/api/feed/${postId}/pin`, 'PUT');
+  loadFeed();
+}
+
+async function handlePostMedia(input) {
+  const file = input.files[0]; if (!file) return;
+  const formData = new FormData(); formData.append('file', file);
+  const r = await fetch('/api/files/upload',{method:'POST',headers:{'Authorization':`Bearer ${token}`},body:formData});
+  const d = await r.json();
+  postMediaData = { path: d.path, type: d.type };
+  const preview = document.getElementById('post-media-preview');
+  preview.innerHTML = d.type==='image' ? `<img src="${d.path}" style="max-height:120px;border-radius:8px">` : `<div>🎬 ${d.name}</div>`;
+}
+
+// ── USERS ──
+async function loadUsers() {
+  try {
+    allUsers = await apiFetch('/api/auth/users');
+    renderUsers(allUsers);
+  } catch(e) {}
+}
+
+function renderUsers(users) {
+  const el = document.getElementById('users-list');
+  el.innerHTML = users.filter(u=>u.id!==currentUser.id).map(u=>`
+    <div class="user-item" onclick="openDM(${u.id})">
+      <div class="user-item-avatar">${u.avatar?`<img src="${u.avatar}">`:(u.display_name||u.username)[0].toUpperCase()}</div>
+      <div class="user-item-name">${u.display_name||u.username}</div>
+      <div style="font-size:11px;color:${u.status==='online'?'var(--online)':'var(--text-muted)'}">${u.status==='online'?'🟢 Online':'Offline'}</div>
+    </div>
+  `).join('');
+}
+
+function filterUsers(q) {
+  const filtered = allUsers.filter(u=>
+    (u.display_name||u.username).toLowerCase().includes(q.toLowerCase())
+  );
+  renderUsers(filtered);
+}
+
+async function openDM(userId) {
+  try {
+    const room = await apiFetch('/api/rooms/direct','POST',{target_user_id:userId});
+    await loadRooms();
+    const el = document.querySelector(`[data-room*='"id":${room.id}']`) ||
+                document.querySelector(`[data-room*='"uuid":"${room.uuid}"']`);
+    if (el) el.click();
+    switchTab('chat');
+  } catch(e) { console.error(e); }
+}
+
+// ── MODAL ──
+function showNewChatModal() {
+  chatModalMode = 'dm'; selectedUsers.clear();
+  document.getElementById('group-name-area').style.display='none';
+  renderModalUsers();
+  document.getElementById('new-chat-modal').style.display='flex';
+}
+
+function switchChatModal(mode) {
+  chatModalMode = mode; selectedUsers.clear();
+  document.getElementById('group-name-area').style.display = mode==='group'?'block':'none';
+  renderModalUsers();
+}
+
+function renderModalUsers() {
+  const el = document.getElementById('modal-users-list');
+  const others = allUsers.filter(u=>u.id!==currentUser.id);
+  el.innerHTML = others.map(u=>`
+    <div class="user-item ${selectedUsers.has(u.id)?'selected':''}" onclick="toggleUserSelect(${u.id},this)">
+      <div class="user-item-avatar">${u.avatar?`<img src="${u.avatar}">`:(u.display_name||u.username)[0].toUpperCase()}</div>
+      <div class="user-item-name">${u.display_name||u.username}</div>
+      ${selectedUsers.has(u.id)?'<span>✓</span>':''}
+    </div>
+  `).join('');
+}
+
+function toggleUserSelect(id, el) {
+  if (chatModalMode==='dm') {
+    selectedUsers.clear();
+    selectedUsers.add(id);
+    document.querySelectorAll('#modal-users-list .user-item').forEach(i=>i.classList.remove('selected'));
+    el.classList.add('selected');
+  } else {
+    selectedUsers.has(id)?selectedUsers.delete(id):selectedUsers.add(id);
+    el.classList.toggle('selected');
+  }
+}
+
+async function startChat() {
+  if (!selectedUsers.size) return;
+  if (chatModalMode==='dm') {
+    await openDM([...selectedUsers][0]);
+  } else {
+    const name = document.getElementById('group-name-input').value.trim() || 'Grup Baru';
+    try {
+      const room = await apiFetch('/api/rooms/group','POST',{name,member_ids:[...selectedUsers]});
+      await loadRooms(); closeModal('new-chat-modal');
+      const el = document.querySelector(`[data-room*='"id":${room.id}']`);
+      if (el) el.click();
+    } catch(e) { console.error(e); }
+  }
+  closeModal('new-chat-modal');
+}
+
+async function showNotifications() {
+  const notifs = await apiFetch('/api/notifications');
+  const el = document.getElementById('notif-list');
+  el.innerHTML = notifs.length ? notifs.map(n=>`
+    <div style="padding:10px;background:var(--bg3);border-radius:var(--radius-sm);${n.read?'':'border-left:3px solid var(--primary)'}">
+      <div style="font-size:13px;font-weight:600">${n.title||n.type}</div>
+      <div style="font-size:12px;color:var(--text-dim);margin-top:2px">${n.body||''}</div>
+      <div style="font-size:11px;color:var(--text-muted);margin-top:4px">${formatTime(n.created_at)}</div>
+    </div>
+  `).join('') : '<div style="text-align:center;color:var(--text-muted);padding:20px">Tidak ada notifikasi</div>';
+  document.getElementById('notif-modal').style.display='flex';
+}
+
+async function markAllRead() {
+  await apiFetch('/api/notifications/read','PUT');
+  document.getElementById('notif-btn').textContent='🔔';
+  document.getElementById('notif-list').querySelectorAll('[style*="border-left"]').forEach(el=>el.style.borderLeft='none');
+}
+
+async function updateNotifBadge() {
+  try {
+    const d = await apiFetch('/api/notifications/unread-count');
+    document.getElementById('notif-btn').textContent = d.count>0 ? `🔔${d.count}` : '🔔';
+  } catch(e){}
+}
+
+function closeModal(id) { document.getElementById(id).style.display='none'; }
+function showProfile() { showToast('👤','Profil',`${currentUser.display_name} (${currentUser.role})`); }
+
+// ── TABS ──
+function switchTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('.tab-btn').forEach((b,i)=>{
+    b.classList.toggle('active',['chat','feed','users'][i]===tab);
+  });
+  const rooms = document.getElementById('rooms-list');
+  if (tab==='chat') {
+    rooms.style.display='block';
+    document.getElementById('chat-view').style.display='flex';
+    document.getElementById('feed-view').style.display='none';
+    document.getElementById('users-view').style.display='none';
+  } else if (tab==='feed') {
+    rooms.style.display='none';
+    document.getElementById('chat-view').style.display='none';
+    document.getElementById('feed-view').style.display='flex';
+    document.getElementById('users-view').style.display='none';
+    loadFeed();
+  } else {
+    rooms.style.display='none';
+    document.getElementById('chat-view').style.display='none';
+    document.getElementById('feed-view').style.display='none';
+    document.getElementById('users-view').style.display='block';
+    renderUsers(allUsers);
+  }
+}
+
+// ── SIDEBAR (mobile) ──
+function openSidebar() {
+  document.getElementById('sidebar').classList.add('open');
+  document.getElementById('overlay').classList.add('active');
+}
+function closeSidebar() {
+  document.getElementById('sidebar').classList.remove('open');
+  document.getElementById('overlay').classList.remove('active');
+}
+
+// ── CALL (placeholder) ──
+function startVideoCall() { showToast('📹','Video Call','Fitur video call membutuhkan mediasoup — lihat dokumentasi setup server'); }
+function startVoiceCall() { showToast('📞','Voice Call','Fitur voice call membutuhkan mediasoup — lihat dokumentasi setup server'); }
+
+// ── HELPERS ──
+function clearReply() { replyTo=null; document.getElementById('reply-preview').style.display='none'; }
+
+function autoResize(el) {
+  el.style.height='auto';
+  el.style.height=Math.min(el.scrollHeight, 120)+'px';
+}
+
+async function apiFetch(url, method='GET', body=null) {
+  const opts = { method, headers:{'Authorization':`Bearer ${token}`,'Content-Type':'application/json'} };
+  if (body) opts.body = JSON.stringify(body);
+  const r = await fetch(API+url, opts);
+  if (r.status===401||r.status===403) { doLogout(); return; }
+  return r.json();
+}
+
+function updateRoomPreview(roomId, msg) {
+  const el = document.querySelector(`.room-item[data-room*='"id":${roomId}']`);
+  if (el) {
+    const preview = el.querySelector('.room-preview');
+    if (preview) preview.textContent = msg.content?.substring(0,50) || 'File';
+    const time = el.querySelector('.room-time');
+    if (time) time.textContent = formatTime(msg.created_at);
+  }
+}
+
+function showToast(icon, title, msg) {
+  const container = document.getElementById('toast-container');
+  const toast = document.createElement('div');
+  toast.className='toast';
+  toast.innerHTML=`<div class="toast-icon">${icon}</div><div class="toast-body"><div class="toast-title">${title}</div><div class="toast-msg">${msg}</div></div>`;
+  container.appendChild(toast);
+  setTimeout(()=>toast.remove(), 4000);
+}
+
+function escHtml(str) {
+  return String(str||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>');
+}
+
+function formatTime(ts) {
+  if (!ts) return '';
+  const d = new Date(ts), now = new Date();
+  const isToday = d.toDateString()===now.toDateString();
+  return isToday ? d.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})
+                 : d.toLocaleDateString('id-ID',{day:'numeric',month:'short'});
+}
+
+function formatBytes(b) {
+  if (!b) return '';
+  if (b<1024) return b+'B';
+  if (b<1048576) return (b/1024).toFixed(1)+'KB';
+  return (b/1048576).toFixed(1)+'MB';
+}
+
+// ── BOOT ──
+if (token && currentUser) {
+  initApp();
+}
+
+// Handle Enter on auth inputs
+document.addEventListener('keydown', (e) => {
+  if (e.key==='Enter') {
+    if (document.activeElement===document.getElementById('login-pass')) doLogin();
+    if (document.activeElement===document.getElementById('reg-pass')) doRegister();
+  }
+});
+</script>
+</body>
+</html>
